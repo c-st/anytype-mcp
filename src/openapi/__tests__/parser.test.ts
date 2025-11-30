@@ -207,6 +207,119 @@ describe("OpenAPIToMCPConverter", () => {
     });
   });
 
+  describe("DELETE Operations", () => {
+    const specWithDelete: OpenAPIV3.Document = {
+      openapi: "3.0.0",
+      info: {
+        title: "Test API with DELETE",
+        version: "1.0.0",
+      },
+      paths: {
+        "/pets/{petId}": {
+          get: {
+            operationId: "getPet",
+            summary: "Get a pet by ID",
+            parameters: [
+              {
+                name: "petId",
+                in: "path",
+                required: true,
+                description: "The ID of the pet",
+                schema: { type: "string" },
+              },
+            ],
+            responses: {
+              "200": {
+                description: "Pet found",
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      properties: {
+                        id: { type: "string" },
+                        name: { type: "string" },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          delete: {
+            operationId: "deletePet",
+            summary: "Delete a pet by ID",
+            parameters: [
+              {
+                name: "petId",
+                in: "path",
+                required: true,
+                description: "The ID of the pet to delete",
+                schema: { type: "string" },
+              },
+            ],
+            responses: {
+              "204": {
+                description: "Pet deleted successfully",
+              },
+              "404": {
+                description: "Pet not found",
+              },
+            },
+          },
+        },
+      },
+    };
+
+    it("includes DELETE operations in MCP tools", () => {
+      const converter = new OpenAPIToMCPConverter(specWithDelete);
+      const { tools } = converter.convertToMCPTools();
+
+      expect(tools.API.methods).toHaveLength(2);
+
+      const deleteMethod = tools.API.methods.find((m) => m.name === "deletePet");
+      expect(deleteMethod).toBeDefined();
+      expect(deleteMethod?.description).toContain("Delete a pet by ID");
+
+      const params = getParamsFromSchema(deleteMethod!);
+      expect(params).toContainEqual({
+        name: "petId",
+        type: "string",
+        description: "The ID of the pet to delete",
+        optional: false,
+      });
+    });
+
+    it("includes DELETE operations in OpenAI tools", () => {
+      const converter = new OpenAPIToMCPConverter(specWithDelete);
+      const tools = converter.convertToOpenAITools();
+
+      expect(tools).toHaveLength(2);
+
+      const deleteTool = tools.find((t) => t.type === "function" && t.function.name === "deletePet");
+      expect(deleteTool).toBeDefined();
+      expect(deleteTool?.type === "function" && deleteTool.function.description).toBe("Delete a pet by ID");
+    });
+
+    it("includes DELETE operations in Anthropic tools", () => {
+      const converter = new OpenAPIToMCPConverter(specWithDelete);
+      const tools = converter.convertToAnthropicTools();
+
+      expect(tools).toHaveLength(2);
+
+      const deleteTool = tools.find((t) => t.name === "deletePet");
+      expect(deleteTool).toBeDefined();
+      expect(deleteTool?.description).toBe("Delete a pet by ID");
+    });
+
+    it("includes error responses in DELETE operation description", () => {
+      const converter = new OpenAPIToMCPConverter(specWithDelete);
+      const { tools } = converter.convertToMCPTools();
+
+      const deleteMethod = tools.API.methods.find((m) => m.name === "deletePet");
+      expect(deleteMethod?.description).toContain("404: Pet not found");
+    });
+  });
+
   describe("Complex API Conversion", () => {
     const complexSpec: OpenAPIV3.Document = {
       openapi: "3.0.0",
